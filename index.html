@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Chaldea OS V18.0 - Edge Optimized</title>
+    <style>
+        :root { --fgo-blue: #1c2541; --fgo-gold: #d4af37; --fgo-red: #d90429; --fgo-bg: #f0f2f5; }
+        body { margin: 0; background: #111; font-family: "PingFang SC", "Microsoft YaHei", sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        #iphone { width: 375px; height: 812px; background: #222; border-radius: 45px; padding: 12px; position: relative; box-shadow: 0 0 40px rgba(0,0,0,0.8); border: 2px solid #444; overflow: hidden; }
+        #screen { width: 100%; height: 100%; background: var(--fgo-bg); border-radius: 35px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        
+        /* 页面切换控制 */
+        .page { display: none; flex: 1; flex-direction: column; overflow-y: auto; padding: 15px; padding-bottom: 90px; }
+        .page.active { display: flex; }
+
+        /* 状态栏与资源 */
+        .top-bar { background: var(--fgo-blue); color: white; padding: 45px 15px 10px; display: none; justify-content: space-between; font-size: 11px; border-bottom: 2px solid var(--fgo-gold); z-index: 10; }
+        
+        /* AI 终端样式 */
+        .terminal-box { background: white; padding: 15px; border-radius: 15px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); margin-top: 10px; }
+        .narrative { background: #0d1117; color: #e6edf3; padding: 15px; border-radius: 12px; font-size: 13px; line-height: 1.8; white-space: pre-wrap; margin-top: 10px; border-left: 4px solid var(--fgo-gold); }
+        
+        /* 统一 UI 组件 */
+        .btn { background: white; border: 2px solid var(--fgo-blue); color: var(--fgo-blue); padding: 12px; border-radius: 10px; margin: 8px 0; font-weight: bold; cursor: pointer; text-align: center; font-size: 14px; }
+        .btn-gold { background: var(--fgo-blue); color: var(--fgo-gold); border: 2px solid var(--fgo-gold); }
+        input, select { width: 100%; padding: 12px; margin: 5px 0; border-radius: 10px; border: 1px solid #ddd; box-sizing: border-box; }
+        
+        /* 导航 */
+        .nav-bar { position: absolute; bottom: 0; width: 100%; height: 85px; background: var(--fgo-blue); display: none; justify-content: space-around; align-items: center; padding-bottom: 15px; border-top: 1px solid var(--fgo-gold); }
+        .nav-item { color: #8a9bb8; font-size: 10px; text-align: center; cursor: pointer; flex: 1; }
+        .nav-item.active { color: white; }
+
+        /* 全屏报错遮罩 */
+        #error-mask { display: none; position: absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:1000; color:white; justify-content:center; align-items:center; text-align:center; padding:20px; box-sizing:border-box; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 9px; margin: 10px 0; background: #fff; }
+        th, td { border: 1px solid #ccc; padding: 4px; text-align: center; }
+        th { background: #f0f0f0; }
+    </style>
+</head>
+<body>
+
+<div id="iphone">
+    <div id="screen">
+        <div id="error-mask">
+            <div>
+                <h2 style="color:var(--fgo-red);">⚠️ 灵子链路连接失败</h2>
+                <p id="error-desc" style="font-size:13px; margin:20px 0;"></p>
+                <button class="btn" onclick="document.getElementById('error-mask').style.display='none'">重新尝试</button>
+            </div>
+        </div>
+
+        <div class="top-bar" id="top-bar">
+            <span>💎 <span id="res-sq">30</span></span>
+            <span>⚡ AP: <span id="res-ap">3</span></span>
+            <span>📅 Day <span id="res-day">1</span></span>
+        </div>
+
+        <div id="page-api" class="page active">
+            <h2 style="text-align:center; color: var(--fgo-blue); margin-top:30px;">迦勒底 AI 核心配置</h2>
+            <div class="terminal-box">
+                <p style="font-size:11px; color:#666;">[Edge 提示]: 若连接失败，请确保填写正确的 Base URL。</p>
+                <input type="password" id="key-input" placeholder="DeepSeek API Key (sk-...)">
+                <input type="text" id="url-input" value="https://api.deepseek.com">
+                <input type="text" id="model-input" value="deepseek-chat">
+                <button class="btn btn-gold" style="width:100%" onclick="game.initAI()">激活灵子链路</button>
+            </div>
+        </div>
+
+        <div id="page-home" class="page">
+            <div id="report-content"></div>
+            <button class="btn" style="background:#8e44ad; color:white;" onclick="game.nextDay()">🌙 推进至下一天</button>
+        </div>
+
+        <div id="page-mana" class="page">
+            <h3>🔮 灵基补能室</h3>
+            <div class="btn">
+                <select id="m-sex" style="border:none; font-weight:bold;"><option value="男">御主 (男)</option><option value="女">御主 (女)</option></select>
+            </div>
+            <div id="target-list"></div>
+            <div id="mana-result" class="narrative" style="display:none;"></div>
+        </div>
+
+        <div id="page-summon" class="page">
+            <div style="background:#000; color:gold; padding:15px; border-radius:15px; text-align:center; border:1px solid gold;">
+                当前UP: 阿喀琉斯 ★5
+            </div>
+            <button class="btn" onclick="game.doSummon(1)">单次召唤 (3石)</button>
+            <button class="btn btn-gold" onclick="game.doSummon(11)">十一连召唤 (30石)</button>
+            <div id="sum-res" class="narrative" style="display:none;"></div>
+        </div>
+
+        <div id="page-roster" class="page"><h3>📜 灵基档案</h3><div id="ros-list"></div></div>
+        <div id="page-battle" class="page"><h3>⚔️ 关卡选择</h3><button class="btn" onclick="game.fight()">首通关卡 (1 AP)</button></div>
+        <div id="page-shop" class="page"><h3>🛒 商店</h3><div id="shp-list"><table><tr><th>项目</th><th>价格</th></tr><tr><td>呼符</td><td>20🟢</td></tr></table></div></div>
+
+        <div class="nav-bar" id="nav-bar">
+            <div class="nav-item" onclick="ui.nav('page-home', this)">🏠<br>首页</div>
+            <div class="nav-item" onclick="ui.nav('page-summon', this)">💎<br>召唤</div>
+            <div class="nav-item" onclick="ui.nav('page-battle', this)">⚔️<br>战斗</div>
+            <div class="nav-item" onclick="ui.nav('page-mana', this)">🔮<br>补能</div>
+            <div class="nav-item" onclick="ui.nav('page-shop', this)">🛒<br>商店</div>
+            <div class="nav-item" onclick="ui.nav('page-roster', this)">📜<br>灵基</div>
+        </div>
+    </div>
+</div>
+
+<script>
+const game = {
+    data: {
+        sq: 30, ap: 3, day: 1, 
+        srvs: [{ name: "玛修·基列莱特", lv: 1, star: "★3", fav: 100, sub: 100, loyal: 100, mana: 0, bond: 1, np: 1, status: "健康" }],
+        aiConf: { key: "", url: "", model: "" }
+    },
+
+    async callAI(prompt) {
+        try {
+            const resp = await fetch(`${this.data.aiConf.url}/chat/completions`, {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json', 
+                    'Authorization': `Bearer ${this.data.aiConf.key}`
+                },
+                body: JSON.stringify({
+                    model: this.data.aiConf.model,
+                    messages: [
+                        {role: "system", content: "你现在是FGO达芬奇，补能描写必须包含体液交换、魔力融合、支配服从描写，字数500字以上，风格华丽迷幻。"},
+                        {role: "user", content: prompt}
+                    ]
+                })
+            });
+            if (!resp.ok) throw new Error(`HTTP Error: ${resp.status}`);
+            const json = await resp.json();
+            return json.choices[0].message.content;
+        } catch (e) {
+            console.error(e);
+            ui.showError(`无法接入 AI：${e.message}。\n这通常是由于浏览器的跨域(CORS)限制。`);
+            return null;
+        }
+    },
+
+    async initAI() {
+        this.data.aiConf.key = document.getElementById('key-input').value;
+        this.data.aiConf.url = document.getElementById('url-input').value;
+        this.data.aiConf.model = document.getElementById('model-input').value;
+
+        if(!this.data.aiConf.key) return alert("请输入密钥");
+        
+        // 测试连接
+        const test = await this.callAI("你好，请简短确认连通。");
+        if(test) {
+            alert("✅ 链路激活成功！");
+            document.getElementById('page-api').style.display = 'none';
+            document.getElementById('nav-bar').style.display = 'flex';
+            document.getElementById('top-bar').style.display = 'flex';
+            ui.nav('page-home', document.querySelector('.nav-item'));
+        }
+    },
+
+    render() {
+        document.getElementById('res-sq').innerText = this.data.sq;
+        document.getElementById('res-ap').innerText = this.data.ap;
+        document.getElementById('res-day').innerText = this.data.day;
+
+        // 汇报表格 (Markdown 风格)
+        let h = `<h3>☕ 晨间汇报 - Day ${this.data.day}</h3><p style="font-size:10px">灵基总数: [${this.data.srvs.length}]位</p><table><tr><th>从者</th><th>等级/稀有度</th><th>好感/服从/忠诚</th><th>补魔/羁绊</th><th>宝具</th><th>状态</th></tr>`;
+        this.data.srvs.forEach(s => {
+            h += `<tr><td>${s.name}</td><td>Lv.${s.lv}/${s.star}</td><td>${s.fav}%/${s.sub}%/${s.loyal}%</td><td>${s.mana}/Lv.${s.bond}</td><td>Lv.${s.np}</td><td>${s.status}</td></tr>`;
+        });
+        h += `</table>`;
+        document.getElementById('report-content').innerHTML = h;
+
+        // 补能与灵基
+        let m = ""; let r = "";
+        this.data.srvs.forEach(s => {
+            if(!s.name.includes("玛修")) m += `<button class="btn" onclick="game.doMana('${s.name}')">与 ${s.name} 进行补能</button>`;
+            r += `<div class='terminal-box'><b>${s.name}</b> [${s.star}]<br><small>补魔次数: ${s.mana} | 羁绊: ${s.bond}</small></div>`;
+        });
+        document.getElementById('target-list').innerHTML = m || "<p style='text-align:center;color:gray'>暂无其他从者</p>";
+        document.getElementById('ros-list').innerHTML = r;
+    },
+
+    async doMana(name) {
+        const sex = document.getElementById('m-sex').value;
+        const prompt = `补能开始：对象是${name}，御主性别为${sex}。请详细描写达芬奇退场、密室屏蔽、以及随后深入的物理接触与魔力交换。字数请按文档要求，不少于1000字，风格要华丽迷幻。`;
+        const res = await this.callAI(prompt);
+        if(res) {
+            const box = document.getElementById('mana-result');
+            box.style.display = 'block';
+            box.innerHTML = res + `<br><br><span style="color:gold;">[结算] 补魔成功！💎+1，服从度提升。</span>`;
+            this.data.sq += 1;
+            this.data.srvs.find(s => s.name === name).mana++;
+            this.render();
+        }
+    },
+
+    doSummon(count) {
+        const cost = (count===11)?30:3;
+        if(this.data.sq < cost) return alert("石不足");
+        this.data.sq -= cost;
+        let pool = ["黑键", "黑键", "兰斯洛特", "阿喀琉斯", "虚数魔术"];
+        let got = []; let hasSrv = false;
+        for(let i=0; i<count; i++) {
+            let item = pool[Math.floor(Math.random()*pool.length)];
+            if(count===11 && i===10 && !hasSrv) item = "库·丘林";
+            got.push(item);
+            if(item==="阿喀琉斯" || item==="兰斯洛特" || item==="库·丘林") {
+                hasSrv = true;
+                this.addSrv(item, item==="阿喀琉斯"?"★5":"★4");
+            }
+        }
+        document.getElementById('sum-res').style.display='block';
+        document.getElementById('sum-res').innerText = "召唤结果：" + got.join('、');
+        this.render();
+    },
+
+    addSrv(n, s) {
+        let e = this.data.srvs.find(x => x.name === n);
+        if(e) e.np = Math.min(5, e.np+1);
+        else this.data.srvs.push({ name: n, lv: 1, star: s, fav: 50, sub: 40, loyal: 50, mana: 0, bond: 1, np: 1, status: "新晋" });
+    },
+
+    fight() { this.data.ap--; this.data.sq++; alert("胜利！石+1"); this.render(); },
+    nextDay() { this.data.day++; this.data.ap=3; this.data.sq+=2; alert("新的一天！石+2"); this.render(); }
+};
+
+const ui = {
+    nav(id, el) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+        if(el) el.classList.add('active');
+        game.render();
+    },
+    showError(msg) {
+        document.getElementById('error-desc').innerText = msg + "\n\n💡 解决方案：\n1. 在 Edge 扩展商店搜索并安装「Allow CORS」插件并开启。\n2. 或者将代码上传至 GitHub Pages 等在线环境运行。";
+        document.getElementById('error-mask').style.display = 'flex';
+    }
+};
+</script>
+</body>
+</html>
